@@ -1,7 +1,12 @@
 ---
+# Only the old-style network files (ifcfg) need converting, so this runs only while there are some.
+# Running it without any still rewrites every existing profile in NetworkManager's own layout, which
+# makes a profile written by Ansible look changed on every run and gets it reapplied each time.
 - name: Migrate network sysconfig files to NetworkManager keyfiles
   become: true
-  ansible.builtin.command: nmcli connection migrate
+  ansible.builtin.command:
+    cmd: nmcli connection migrate
+    removes: /etc/sysconfig/network-scripts/ifcfg-*
   changed_when: false
 
 - name: Use a single network config file
