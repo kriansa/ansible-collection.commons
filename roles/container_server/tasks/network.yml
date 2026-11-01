@@ -44,5 +44,3 @@
     state: absent
     conn_name: "{{ item }}"
   with_items: "{{ removed_network_connections }}"
-
-# TODO: Setup nftables rules forbidding access to the private interface from Podman networks

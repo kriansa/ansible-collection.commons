@@ -1,5 +1,5 @@
 galaxy_info:
-  description: "Prepares a dual-homed container host: networking, remote access, stratis-backed podman storage"
+  description: "Prepares a dual-homed container host: networking, admin network firewall, remote access, stratis-backed podman storage"
   author: kriansa
   license: Apache
   min_ansible_version: "2.11"

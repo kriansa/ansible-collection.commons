@@ -1,0 +1,107 @@
+---
+# Only the private interface lets traffic into the private network, so an empty or mistyped name
+# here refuses SSH on that interface too, and locks everyone out of the host.
+- name: Check the private interface and address are set
+  ansible.builtin.assert:
+    that:
+      - private_interface is string
+      - private_interface is match('^[A-Za-z0-9_.-]{1,15}$')
+      - private_ip is string and private_ip | length > 0
+      - private_network_trusted_interfaces is sequence
+      - private_network_trusted_interfaces is not string
+      - private_network_trusted_interfaces | reject('match', '^[A-Za-z0-9_.-]{1,15}$') | list == []
+      - private_network_exceptions is sequence and private_network_exceptions is not string
+    fail_msg: >-
+      private_interface and private_ip have to be set before the firewall can let the private
+      network in. Interface names, trusted ones included, are at most 15 letters, digits, dots,
+      dashes or underscores, and private_network_exceptions is a list.
+    quiet: true
+
+# Unknown keys are refused rather than ignored: a misspelled `destination` would otherwise open
+# the whole private network instead of the one host it meant.
+- name: Check every private network exception
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - (item.keys() | difference(['name', 'interface', 'source', 'destination', 'protocol',
+         'ports'])) == []
+      - item.name is defined and item.name is string and item.name is match('^[A-Za-z0-9_.-]+$')
+      - item.interface is defined and item.interface is string
+      - item.interface is match('^[A-Za-z0-9_.-]{1,15}$')
+      - item.source is not defined or item.source is string
+      - item.source is not defined or item.source is match('^[0-9.]+(/[0-9]+)?$')
+      - item.destination is not defined or item.destination is string
+      - item.destination is not defined or item.destination is match('^[0-9.]+(/[0-9]+)?$')
+      - (item.ports is defined) == (item.protocol is defined)
+      - item.protocol is not defined or item.protocol in ['tcp', 'udp']
+      - item.ports is not defined or (item.ports is sequence and item.ports is not string)
+      - item.ports is not defined or item.ports | length > 0
+      - item.ports is not defined or item.ports | reject('integer') | list == []
+      - item.ports is not defined or item.ports | select('lt', 1) | list == []
+      - item.ports is not defined or item.ports | select('gt', 65535) | list == []
+    fail_msg: >-
+      A private network exception needs a `name` (letters, digits, dots, dashes, underscores) and
+      the `interface` of the podman network to let in. It may add a `source` and a `destination`,
+      each an IPv4 address or subnet, and `ports` (a list of numbers) together with their
+      `protocol` (tcp or udp). Got: {{ item }}
+    quiet: true
+  loop: "{{ private_network_exceptions }}"
+  loop_control:
+    label: "{{ item.name | default('(no name)') }}"
+
+# Checked with nft before it is written, so a file nft would refuse never replaces a working one.
+- name: Write the private network firewall rules
+  become: true
+  register: firewall_rules
+  ansible.builtin.template:
+    src: container-server.nft.j2
+    dest: /etc/nftables/container-server.nft
+    mode: "0600"
+    validate: /usr/sbin/nft -c -f %s
+
+# The rules get a unit of their own instead of going through nftables.service, which empties every
+# table when it is reloaded or stopped, podman's included.
+#
+# When nftables.service is in use anyway, it can empty this table too, so the unit follows it
+# around: it loads after it, starts along with it, and is stopped, restarted and reloaded with it.
+# The dash on ExecStop lets stopping succeed when that table is already gone.
+- name: Add the unit that loads the private network firewall rules
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/container-server-firewall.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Keep everything but the private interface out of the private network
+      Wants=network-pre.target
+      Before=network-pre.target
+      After=nftables.service
+      PartOf=nftables.service
+      ReloadPropagatedFrom=nftables.service
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/sbin/nft -f /etc/nftables/container-server.nft
+      ExecReload=/usr/sbin/nft -f /etc/nftables/container-server.nft
+      ExecStop=-/usr/sbin/nft delete table inet container_server
+
+      [Install]
+      WantedBy=multi-user.target nftables.service
+
+- name: Load the private network firewall rules on every boot
+  become: true
+  ansible.builtin.systemd_service:
+    name: container-server-firewall.service
+    enabled: true
+    state: started
+    daemon_reload: true
+
+# A reload swaps the whole table in one step. A restart would remove it first, leaving a moment
+# when nothing keeps the private network closed.
+- name: Apply changed private network firewall rules
+  become: true
+  when: firewall_rules.changed
+  ansible.builtin.systemd_service:
+    name: container-server-firewall.service
+    state: reloaded

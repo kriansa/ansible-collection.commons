@@ -41,6 +41,26 @@ removed_network_connections:
   - Wired connection 1
   - Wired connection 2
 
+# Only the private interface may open connections into the private network. Traffic from anywhere
+# else is refused: the public interface, and every podman network, including ones added later. List
+# here any other interface that should be let in as well, such as a WireGuard tunnel an operator
+# comes in through.
+private_network_trusted_interfaces: []
+
+# Holes in that rule, for a container that genuinely needs the private network. Each entry lets one
+# podman network in, and can narrow that down to one container, one destination and some ports:
+#
+#   - name: proxmox-ui          # required, shown next to the rule in `nft list ruleset`
+#     interface: podman-mgmt    # required, the network's bridge, set with InterfaceName=
+#     source: 10.89.50.10       # optional, the container's address, set with IP=
+#     destination: 192.168.10.5 # optional, an address or subnet; the whole private network if unset
+#     protocol: tcp             # tcp or udp, required with ports
+#     ports: [8006]             # optional, every port if unset
+#
+# The bridge is required because a container on any other network cannot pretend to come from it,
+# while it could, given enough privileges, pretend to have someone else's address.
+private_network_exceptions: []
+
 # Admin user to configure, matching the one os_base creates. Fish becomes the login shell for this
 # user and for root.
 username: admin

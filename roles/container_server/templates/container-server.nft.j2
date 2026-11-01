@@ -1,0 +1,46 @@
+{{ ansible_managed | comment }}
+
+# Keeps everything except the private interface out of the private network: the public interface,
+# and every podman network, whatever its name. Loaded by container-server-firewall.service.
+#
+# The first two lines make loading this file replace the table instead of adding to it. The whole
+# file is applied in one step, so there is no moment without these rules, and no other table is
+# touched, podman's own included.
+{% set allowed_in = ['lo', private_interface] + private_network_trusted_interfaces %}
+{% set from_outside = [private_interface] + private_network_trusted_interfaces %}
+table inet container_server
+delete table inet container_server
+
+table inet container_server {
+	# Reached only by connections opened from the wrong side. The holes come first; anything they
+	# do not let through is refused right away, so it fails at once rather than on a timeout.
+	chain exceptions {
+{% for hole in private_network_exceptions %}
+{% set rule = ['iifname', hole.interface | to_json] %}
+{% if hole.source is defined %}{% set rule = rule + ['ip saddr', hole.source] %}{% endif %}
+{% if hole.destination is defined %}{% set rule = rule + ['ip daddr', hole.destination] %}{% endif %}
+{% if hole.ports is defined %}{% set rule = rule + [hole.protocol, 'dport {', hole.ports | join(', '), '}'] %}{% endif %}
+		{{ rule | join(' ') }} accept comment {{ hole.name | to_json }}
+{% endfor %}
+		counter reject with icmpx admin-prohibited
+	}
+
+	# Runs before podman's port forwarding changes where a packet is going. A container aiming at
+	# the host's private address is caught here, even when that address has a port forwarded to
+	# another container behind it.
+	chain prerouting {
+		type filter hook prerouting priority mangle; policy accept;
+		iifname { {{ allowed_in | map('to_json') | join(', ') }} } return
+		ct state { established, related } return
+		ip daddr {{ private_ip }}/{{ private_prefix }} jump exceptions
+	}
+
+	# Whatever else would leave through the private interface: IPv6, or routes added later.
+	chain forward {
+		type filter hook forward priority mangle; policy accept;
+		oifname != "{{ private_interface }}" return
+		iifname { {{ from_outside | map('to_json') | join(', ') }} } return
+		ct state { established, related } return
+		jump exceptions
+	}
+}
