@@ -15,8 +15,13 @@
         cmd: dracut -f --regenerate-all
       changed_when: true
 
+# Cloud images ship these tools, and we only want to drop them once, on a freshly created machine.
+# On later runs they must stay, because the machine's own playbook may install them on purpose and
+# would otherwise lose them every run. A machine still counts as fresh while cloud-init is
+# installed, since this role removes cloud-init at the end of its first run.
 - name: Remove unwanted packages
   become: true
+  when: '"cloud-init" in ansible_facts.packages'
   ansible.builtin.dnf:
     autoremove: true
     name:
