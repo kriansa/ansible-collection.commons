@@ -20,6 +20,15 @@ allowed-ips={{ vpn_gateway }}/32;{% for cidr in vpn_routes %}{{cidr}};{% endfor 
 address1={{ vpn_ip }}/32
 method=manual
 never-default=true
+{% if vpn_symmetric_routing %}
+# The VPN routes go to a separate table (100) instead of the main one. That table is consulted
+# only for traffic carrying the VPN address, or traffic this host starts before it has chosen
+# which of its addresses to send from (0.0.0.0). Replies from a LAN address match neither, so
+# they use the main table and leave through the LAN they arrived on.
+route-table=100
+routing-rule1=priority 100 from {{ vpn_ip }}/32 table 100
+routing-rule2=priority 101 from 0.0.0.0/32 table 100
+{% endif %}
 
 [ipv6]
 method=ignore

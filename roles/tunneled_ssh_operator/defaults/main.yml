@@ -10,6 +10,21 @@ vpn_gateway: 192.168.99.1
 # Pass the CIDRs that we should route through the VPN (use 0.0.0.0/0 to use it for all routes)
 vpn_routes: [192.168.90.0/24]
 
+# Answer each connection through the side it came in on. Without this, a machine inside one of
+# `vpn_routes` that connects to this host by its LAN address never gets a reply: the answer is
+# sent into the tunnel carrying the LAN address, and the VPN server drops it because that address
+# doesn't belong to this peer.
+#
+# When enabled, the VPN routes are only used by traffic carrying the VPN address, or by traffic
+# this host starts on its own. Things to know:
+#   * It only keeps LAN replies out of the tunnel. On a host with several LANs, which one a reply
+#     leaves through is still decided by the regular routes.
+#   * Traffic this host passes along for others, such as rootful containers or VMs, no longer
+#     goes through the tunnel.
+#   * Only NetworkManager (RHEL) is affected. On Debian, systemd-networkd doesn't create routes
+#     for `vpn_routes`, so there's nothing to change.
+vpn_symmetric_routing: yes
+
 # This machine's private key
 vpn_private_key: InvalidKey2oKQOuZiw8t3jgFDpt8vdebrx5+UFa3Uw=
 vpn_endpoint: your-vpn-endpoint-url:51000
