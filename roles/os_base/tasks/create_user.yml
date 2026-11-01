@@ -15,13 +15,21 @@
     name: wheel
     system: true
 
+- name: Look up existing users
+  ansible.builtin.getent:
+    database: passwd
+
+# The user is kept in wheel on every run, because that's what grants it sudo once the cloud-init
+# sudo rule is removed. The shell, however, is only chosen when the user is created: the machine's
+# own playbook may switch it to another one later, and setting bash again on every run would undo
+# that.
 - name: Create user
   become: true
   ansible.builtin.user:
     name: "{{ username }}"
     comment: Main system administrator user
     groups: [wheel, systemd-journal]
-    shell: /bin/bash
+    shell: "{{ omit if username in ansible_facts.getent_passwd else '/bin/bash' }}"
     expires: -1
 
 - name: Set authorized keys
