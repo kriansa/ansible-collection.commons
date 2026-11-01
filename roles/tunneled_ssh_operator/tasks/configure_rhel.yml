@@ -5,12 +5,19 @@
 
 - name: setup vpn interface
   become: true
+  register: tunneled_ssh_operator_profile
   notify: restart ssh
   ansible.builtin.template:
     src: files/VPN.nmconnection
     mode: "0600"
     dest: /etc/NetworkManager/system-connections/VPN.nmconnection
 
-- name: restart NetworkManager to activate vpn
+# Restarting NetworkManager isn't enough: it keeps the running tunnel and its routes, and only adds
+# what the new profile asks for. Routes the profile no longer wants would stay until a reboot.
+# Bringing the connection up again clears them and applies the profile from scratch. The tunnel
+# drops for about a second, so this only happens when the profile changed.
+- name: Apply the vpn profile  # noqa: no-handler
   become: true
-  ansible.builtin.systemd: name=NetworkManager state=restarted
+  when: tunneled_ssh_operator_profile.changed
+  ansible.builtin.shell: nmcli connection reload && nmcli connection up VPN
+  changed_when: true
