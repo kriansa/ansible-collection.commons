@@ -77,4 +77,4 @@ stratis_pool_name: podman_vols
 stratis_pool_device: /dev/vdb
 
 # Version of the volume plugin that backs podman volumes with stratis filesystems
-podman_volume_stratis_version: 1.1.3
+podman_volume_stratis_version: 1.1.5
