@@ -109,6 +109,11 @@
 # create or mount one of its volumes, hence the ordering. Quadlet reads this file after the .volume
 # itself, so a Driver= written in a .volume file is overridden here rather than respected: a volume
 # that genuinely needs another driver has to override it from its own <name>.volume.d/ directory.
+#
+# Wants= rather than Requires=, as the plugin's README recommends. With Requires=, systemd restarts
+# every volume, and every container using one, whenever the plugin restarts, which every package
+# upgrade does. They don't need it: the plugin leaves volumes mounted when it stops, so running
+# containers keep working while it restarts.
 - name: Make every quadlet volume use the stratis plugin
   become: true
   ansible.builtin.copy:
@@ -116,7 +121,7 @@
     content: |
       [Unit]
       After=podman-volume-stratis.service
-      Requires=podman-volume-stratis.service
+      Wants=podman-volume-stratis.service
 
       [Volume]
       Driver=stratis
