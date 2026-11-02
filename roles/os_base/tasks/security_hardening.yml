@@ -282,12 +282,12 @@
 
 - name: Check if cmdline is hardened
   ansible.builtin.command: grep -q "slab_nomerge" /proc/cmdline
-  changed_when: os_base_cmdline_hardened.rc == 0
+  changed_when: false
   failed_when: false
   register: os_base_cmdline_hardened
 
 - name: Hardens kernel command line arguments
-  when: not os_base_cmdline_hardened.changed
+  when: os_base_cmdline_hardened.rc != 0
   ansible.builtin.include_tasks: set_kernel_args.yml
   vars:
     os_base_kernel_args:
