@@ -23,6 +23,7 @@
 
 - name: Setup fallback DNS servers
   become: true
+  register: os_base_resolved_conf
   ansible.builtin.copy:
     dest: /etc/systemd/resolved.conf.d/10-fallback-dns.conf
     mode: "0644"
@@ -37,9 +38,10 @@
       LLMNR=no
       MulticastDNS=no
 
+# Restarting interrupts name resolution for a moment, so it only happens when the settings changed.
 - name: Enable systemd-resolved service
   become: true
   ansible.builtin.systemd:
     name: systemd-resolved
-    state: restarted
+    state: "{{ 'restarted' if os_base_resolved_conf.changed else 'started' }}"
     enabled: true
