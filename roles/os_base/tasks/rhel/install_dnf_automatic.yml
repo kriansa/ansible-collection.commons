@@ -52,8 +52,19 @@
           value: "yes"
         - key: apply_updates
           value: "yes"
+        # dnf-automatic's own `when-needed` judges from a fixed list of packages (kernel, glibc,
+        # systemd...) and ignores the ones other packages add under
+        # /etc/dnf/plugins/needs-restarting.d/. The NVIDIA driver adds itself there, because a new
+        # driver cannot be used until the old one is unloaded by a reboot. So reboot after any
+        # update, and let the reboot command ask `dnf needs-restarting`, which reads that list —
+        # the same check update_packages.yml makes after the role's own upgrade. The command must
+        # succeed when no reboot is needed, or dnf-automatic reports the run as failed.
         - key: reboot
-          value: "{{ 'when-needed' if automatic_update_reboot else 'never' }}"
+          value: "{{ 'when-changed' if automatic_update_reboot else 'never' }}"
+        - key: reboot_command
+          value: >-
+            "dnf -q needs-restarting --reboothint >/dev/null
+            || shutdown -r +5 'Rebooting after applying package updates'"
       loop_control:
         label: "{{ item.key }}"
 
