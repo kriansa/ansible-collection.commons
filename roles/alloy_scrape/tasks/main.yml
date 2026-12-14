@@ -37,12 +37,12 @@
           - item.claim.target is defined and item.claim.target is string
           - item.claim.target is match('^[^:/ ]+:[0-9]+$')
           - (item.claim.keys() | difference(['job', 'target', 'metrics_path', 'scheme',
-             'scrape_interval', 'bearer_token', 'relabel', 'enabled'])) == []
+             'scrape_interval', 'params', 'bearer_token', 'relabel', 'enabled'])) == []
           - item.claim.enabled is not defined or item.claim.enabled is boolean
         fail_msg: >-
           {{ item.app }}: an alloy_scrape claim needs `job` and `target` (a quadlet and port, as
-          main:9090), and may add metrics_path, scheme, scrape_interval, bearer_token, relabel and
-          enabled (true or false). Got: {{ item.claim }}
+          main:9090), and may add metrics_path, scheme, scrape_interval, params, bearer_token,
+          relabel and enabled (true or false). Got: {{ item.claim }}
         quiet: true
       loop: "{{ alloy_scrape_checked }}"
       loop_control:
@@ -79,6 +79,29 @@
           Got: {{ item.claim.relabel }}
         quiet: true
       when: "'relabel' in item.claim"
+      loop: "{{ alloy_scrape_checked }}"
+      loop_control:
+        label: "{{ item.app }}: {{ item.claim.job }}"
+
+    # Alloy takes each query parameter as a list of values, since a URL can repeat a name. A bare
+    # string is refused rather than wrapped in a list: it is more likely a misunderstanding of the
+    # field than a shorthand, and a nested list would be sent as something no exporter expects.
+    - name: Check every params maps names to lists of values
+      ansible.builtin.assert:
+        that:
+          - item.claim.params is mapping
+          - item.claim.params | length > 0
+          - item.claim.params.keys() | reject('string') | list == []
+          - item.claim.params.values() | select('string') | list == []
+          - item.claim.params.values() | select('mapping') | list == []
+          - item.claim.params.values() | reject('sequence') | list == []
+          - item.claim.params.values() | map('length') | select('equalto', 0) | list == []
+          - item.claim.params.values() | list | flatten(levels=1) | reject('string') | list == []
+        fail_msg: >-
+          {{ item.app }}: the params of job {{ item.claim.job }} have to map each query parameter
+          name to a list of strings, as `target: ["host.example"]`. Got: {{ item.claim.params }}
+        quiet: true
+      when: "'params' in item.claim"
       loop: "{{ alloy_scrape_checked }}"
       loop_control:
         label: "{{ item.app }}: {{ item.claim.job }}"

@@ -25,6 +25,7 @@ resource_claims:
 | `metrics_path` | optional, `/metrics` | |
 | `scheme` | optional, `http` | `https` for a TLS endpoint |
 | `scrape_interval` | optional, `60s` | |
+| `params` | optional | query parameters added to every scrape - see [Exporters that are told what to query](#exporters-that-are-told-what-to-query-params) |
 | `bearer_token` | optional | sent as `Authorization: Bearer` - see [Credentials](#credentials) |
 | `relabel` | optional | rules applied to the scraped series, in order - see below |
 | `enabled` | optional, `true` | `false` leaves the scrape out - see [A scrape that waits for its credential](#a-scrape-that-waits-for-its-credential) |
@@ -59,6 +60,30 @@ resource_claims:
 The rules run in the order they are listed, which matters as soon as one depends on another - here,
 dropping `pid` would make two `type="Other"` series identical, so those are discarded first. Alloy
 checks the rules themselves when it validates; this role only checks that each one is a mapping.
+
+### Exporters that are told what to query: `params`
+
+Some exporters do not describe the machine they run on, but whichever one the request names: the
+Proxmox, SNMP and blackbox exporters read the machine to query from the URL, as `?target=...`.
+`params` adds those query parameters to every scrape:
+
+```yaml
+resource_claims:
+  kriansa.commons.alloy_scrape:
+    - job: "pve"
+      target: "main:9221"
+      metrics_path: "/pve"
+      params:
+        target: ["pve.example.lan"]
+```
+
+Each name takes a list, because a URL can repeat a parameter, and a single value is still written
+as a list of one. A bare string is refused rather than quietly wrapped, and so is a value that is
+not a string.
+
+The `instance` label stays the host's name, as for every other scrape, even though the series
+describe the machine named in `params`. What tells them apart is `job`, and whatever labels the
+exporter adds itself.
 
 ### Credentials
 

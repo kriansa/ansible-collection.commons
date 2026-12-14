@@ -17,6 +17,17 @@ prometheus.scrape {{ entry.name | to_json }} {
   metrics_path    = {{ claim.metrics_path | default('/metrics') | to_json }}
   scheme          = {{ claim.scheme | default('http') | to_json }}
   scrape_interval = {{ claim.scrape_interval | default('60s') | to_json }}
+{% if claim.params is defined %}
+{#
+   Written name by name rather than as one to_json: Alloy's objects pair a key with `=`, not `:`.
+   Sorted so the file only changes when the claim does.
+#}
+  params          = {
+{% for name, values in claim.params | dictsort %}
+    {{ name | to_json }} = {{ values | to_json }},
+{% endfor %}
+  }
+{% endif %}
 {% if claim.bearer_token is defined %}
   bearer_token    = {{ claim.bearer_token | to_json }}
 {% endif %}
